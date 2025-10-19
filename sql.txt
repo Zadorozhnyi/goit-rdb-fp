@@ -1,0 +1,153 @@
+p1_1
+CREATE SCHEMA IF NOT EXISTS `pandemic`
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_0900_ai_ci;
+  
+p1_2
+USE `pandemic`;
+
+p1_4
+SELECT * FROM `infectious_cases`
+
+p1_5
+SELECT COUNT(*) AS rows_total,
+       COUNT(DISTINCT Entity, Code) AS unique_entity_code
+FROM `infectious_cases`;
+
+p2_1
+DROP TABLE IF EXISTS `locations`;
+CREATE TABLE `locations` (
+  location_id INT AUTO_INCREMENT PRIMARY KEY,
+  entity VARCHAR(255) NOT NULL,
+  code   VARCHAR(64)  NULL,
+  UNIQUE KEY uk_locations_entity (entity),
+  UNIQUE KEY uk_locations_code   (code)
+);
+
+p2_2
+INSERT INTO `locations` (entity, code)
+SELECT DISTINCT Entity, NULLIF(Code, '')
+FROM `infectious_cases`;
+
+p2_3
+DROP TABLE IF EXISTS `observations`;
+CREATE TABLE `observations` (
+  obs_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  location_id INT NOT NULL,
+  `year` INT NOT NULL,
+
+  Number_yaws            BIGINT NULL,
+  polio_cases            BIGINT NULL,
+  cases_guinea_worm      BIGINT NULL,
+  Number_rabies          BIGINT NULL,
+  Number_malaria         BIGINT NULL,
+  Number_hiv             BIGINT NULL,
+  Number_tuberculosis    BIGINT NULL,
+  Number_smallpox        BIGINT NULL,
+  Number_cholera_cases   BIGINT NULL,
+
+  CONSTRAINT fk_obs_location
+    FOREIGN KEY (location_id) REFERENCES `locations`(location_id),
+  UNIQUE KEY uk_loc_year (location_id, `year`)
+);
+
+p2_4
+ALTER TABLE `observations`
+  MODIFY Number_yaws            DECIMAL(20,6) NULL,
+  MODIFY polio_cases            DECIMAL(20,6) NULL,
+  MODIFY cases_guinea_worm      DECIMAL(20,6) NULL,
+  MODIFY Number_rabies          DECIMAL(20,6) NULL,
+  MODIFY Number_malaria         DECIMAL(20,6) NULL,
+  MODIFY Number_hiv             DECIMAL(20,6) NULL,
+  MODIFY Number_tuberculosis    DECIMAL(20,6) NULL,
+  MODIFY Number_smallpox        DECIMAL(20,6) NULL,
+  MODIFY Number_cholera_cases   DECIMAL(20,6) NULL;
+  
+p2_5
+INSERT INTO `observations` (
+  location_id, `year`,
+  Number_yaws, polio_cases, cases_guinea_worm,
+  Number_rabies, Number_malaria, Number_hiv,
+  Number_tuberculosis, Number_smallpox, Number_cholera_cases
+)
+SELECT
+  l.location_id,
+  s.Year,
+
+  CASE WHEN NULLIF(s.Number_yaws,          '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_yaws          AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.polio_cases,          '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.polio_cases          AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.cases_guinea_worm,    '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.cases_guinea_worm    AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_rabies,        '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_rabies        AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_malaria,       '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_malaria       AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_hiv,           '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_hiv           AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_tuberculosis,  '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_tuberculosis  AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_smallpox,      '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_smallpox      AS DECIMAL(20,6)) END,
+  CASE WHEN NULLIF(s.Number_cholera_cases, '') REGEXP '^[0-9]+(\\.[0-9]+)?$'
+       THEN CAST(s.Number_cholera_cases AS DECIMAL(20,6)) END
+FROM `infectious_cases` AS s
+JOIN `locations`       AS l
+  ON l.entity = s.Entity;
+  
+p2_6
+SELECT COUNT(*) FROM infectious_cases
+
+p3
+SELECT
+  l.entity AS Entity,
+  l.code   AS Code,
+  AVG(o.Number_rabies) AS avg_rabies,
+  MIN(o.Number_rabies) AS min_rabies,
+  MAX(o.Number_rabies) AS max_rabies,
+  SUM(o.Number_rabies) AS sum_rabies
+FROM `observations` o
+JOIN `locations`    l ON l.location_id = o.location_id
+WHERE o.Number_rabies IS NOT NULL
+GROUP BY l.entity, l.code
+ORDER BY avg_rabies DESC
+LIMIT 10;
+
+p4
+SELECT
+  o.`year`,
+  STR_TO_DATE(CONCAT(o.`year`, '-01-01'), '%Y-%m-%d') AS first_of_year,
+  CURRENT_DATE()                                       AS today,
+  TIMESTAMPDIFF(
+    YEAR,
+    STR_TO_DATE(CONCAT(o.`year`, '-01-01'), '%Y-%m-%d'),
+    CURRENT_DATE()
+  ) AS diff_years
+FROM `observations` o
+LIMIT 20;
+
+p5
+DROP FUNCTION IF EXISTS `pandemic`.YearsSinceYear;
+DELIMITER //
+CREATE FUNCTION `pandemic`.YearsSinceYear(y INT)
+RETURNS INT
+DETERMINISTIC
+NO SQL
+BEGIN
+  RETURN TIMESTAMPDIFF(
+           YEAR,
+           STR_TO_DATE(CONCAT(y, '-01-01'), '%Y-%m-%d'),
+           CURRENT_DATE()
+         );
+END//
+DELIMITER ;
+
+SELECT
+  l.entity AS Entity,
+  l.code   AS Code,
+  o.`year`,
+  `pandemic`.YearsSinceYear(o.`year`) AS diff_years
+FROM `observations` o
+JOIN `locations`    l ON l.location_id = o.location_id
+LIMIT 20;
